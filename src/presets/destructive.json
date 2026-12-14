@@ -53,6 +53,7 @@
   "tests": [
     { "bash": "rm -rf /", "expect": "deny" },
     { "bash": "sudo rm -rf --no-preserve-root /", "expect": "deny" },
+    { "bash": "sudo -iu root rm -rf ~", "expect": "deny" },
     { "bash": "rm -fr ~", "expect": "deny" },
     { "bash": "rm -rf $HOME", "expect": "deny" },
     { "bash": "rm -rf ~/", "expect": "deny" },

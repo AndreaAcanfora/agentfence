@@ -128,3 +128,12 @@ test('shell -c finds the script after every option', () => {
   has("fish --command='rm -rf ~'", ['rm', '-rf', '~']);
   assert.deepEqual(argvs('bash -x script.sh'), [['bash', '-x', 'script.sh']]);
 });
+
+test('wrappers understand bundled short options', () => {
+  has('sudo -iu root rm -rf ~', ['rm', '-rf', '~']);
+  has('sudo -uroot rm -rf ~', ['rm', '-rf', '~']);
+  has('ssh -tp 22 host rm -rf ~', ['rm', '-rf', '~']);
+  has('env -iu FOO rm -rf ~', ['rm', '-rf', '~']);
+  has('timeout -sKILL 5 rm -rf ~', ['rm', '-rf', '~']);
+  has('xargs -I{} rm {}', ['rm', '{}']);
+});

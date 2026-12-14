@@ -342,7 +342,8 @@ function pushNested(script, ctx, out, counter, how) {
 
 // Options that take a separate value, per wrapper.
 const ARG_OPTS = {
-  sudo: new Set(['-u', '-g', '-p', '-C', '-D', '-h', '-r', '-t', '-U', '-T', '--user', '--group', '--prompt', '--chdir']),
+  sudo: new Set(['-u', '-g', '-p', '-C', '-D', '-h', '-r', '-t', '-U', '-T', '-R', '-c', '--user', '--group', '--prompt', '--chdir',
+    '--chroot', '--close-from', '--host', '--role', '--type', '--other-user', '--command-timeout', '--login-class']),
   doas: new Set(['-u', '-C']),
   env: new Set(['-u', '-C', '--unset', '--chdir']),
   exec: new Set(['-a']),
@@ -373,11 +374,21 @@ function skipOpts(argv, start, argOpts) {
     const a = argv[i];
     if (a === '--') return i + 1;
     if (!a.startsWith('-') || a === '-') break;
-    if (argOpts.has(a)) { i += 2; continue; }
-    if (a.startsWith('--') && a.includes('=')) { i++; continue; }
-    i++;
+    i += takesValue(a, argOpts) ? 2 : 1;
   }
   return i;
+}
+
+// Does option word a consume the next argument? Handles bundled short options
+// like getopt does: in "-iu root" the last letter takes "root", while in
+// "-uroot" or "-p22" the value is attached.
+function takesValue(a, argOpts) {
+  if (argOpts.has(a)) return true;
+  if (a.startsWith('--')) return false;
+  for (let k = 1; k < a.length; k++) {
+    if (argOpts.has(`-${a[k]}`)) return k === a.length - 1;
+  }
+  return false;
 }
 
 // For "bash [options] -c script": -c is a flag, and the script is the first
@@ -441,8 +452,7 @@ function unwrap(cmd, ctx, out, counter) {
         if (a === '-S' || a === '--split-string') { return nestedScript(argv.slice(i + 1).join(' '), 'env -S'); }
         if (a.startsWith('-S') && a.length > 2) { return nestedScript([a.slice(2), ...argv.slice(i + 1)].join(' '), 'env -S'); }
         if (a === '--') { i++; break; }
-        if (ARG_OPTS.env.has(a)) { i += 2; continue; }
-        if (a.startsWith('-') && a !== '-') { i++; continue; }
+        if (a.startsWith('-') && a !== '-') { i += takesValue(a, ARG_OPTS.env) ? 2 : 1; continue; }
         if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(a)) { i++; continue; }
         break;
       }
