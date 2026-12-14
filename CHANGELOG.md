@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1 (2026-12-14)
+
+Parser fixes for commands that used to get past the policy unchecked.
+
+- Subshells: `(rm -rf ~)` no longer leaves `)` stuck to the last argument.
+- `case` branches (`x) rm -rf ~;;`) and function bodies (`f() { ...; }`, `function f { ...; }`) are checked.
+- Array assignments (`arr=(a b)`) are one word; substitutions inside them are checked.
+- `bash -c` finds the script after all shell options: `bash -o pipefail -c X`, `bash -c -- X`, `bash +e -c X`, `fish --command=X`.
+- Wrappers read bundled short options like getopt: `sudo -iu root rm -rf ~`, `ssh -tp 22 host ...`, `env -iu VAR ...`.
+
 ## 0.1.0 (2026-11-08)
 
 First release.

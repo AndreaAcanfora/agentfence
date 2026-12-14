@@ -1,6 +1,6 @@
 {
   "name": "@andreaaca/agentfence",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A policy firewall for Claude Code: a real shell parser, readable rules and policy unit tests.",
   "type": "module",
   "bin": {
