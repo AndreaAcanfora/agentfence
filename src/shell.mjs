@@ -10,7 +10,7 @@ export class ParseError extends Error {}
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'ash', 'fish', 'busybox']);
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', '!', '{', '}', 'esac', 'time']);
-const SKIP_SEGMENT = new Set(['for', 'case', 'select', 'function']);
+const SKIP_SEGMENT = new Set(['for', 'case', 'select']);
 const MAX_DEPTH = 8;
 
 // ---------------------------------------------------------------- lexer
@@ -202,16 +202,23 @@ export function lex(src) {
       continue;
     }
 
+    // Array assignment: arr=(a "b c" $(cmd)) is one word.
+    if (c === '(' && word && !word.quoted && /^[A-Za-z_][A-Za-z0-9_]*\+?=$/.test(word.value)) {
+      const end = scanBalanced(src, i + 1, '(', ')');
+      for (const t of lex(src.slice(i + 1, end))) if (t.subs) word.subs.push(...t.subs);
+      word.value += src.slice(i, end + 1); i = end + 1; continue;
+    }
+    // "f(" in a function definition f() { ...; } stays part of the word, and so
+    // does the ")" that closes it. Any other ")" ends a subshell or a case pattern.
+    if (c === '(' && word) { word.value += c; i++; continue; }
+    if (c === ')' && word && openParens(word.value) > 0) { word.value += c; i++; continue; }
+
     const op = OPS.find((o) => src.startsWith(o, i));
-    if (op && !((op === '(' || op === ')') && word)) {
+    if (op) {
       flush();
       tokens.push({ type: 'op', value: op === ';;' ? ';' : op });
       i += op.length;
       continue;
-    }
-    if ((c === '(' || c === ')') && word) {
-      // e.g. arr=(a b) or func(): keep as part of the word
-      w().value += c; i++; continue;
     }
 
     w().value += c; i++;
@@ -221,6 +228,12 @@ export function lex(src) {
     for (const h of pendingHeredocs) { h.token.body = ''; h.token.unterminated = true; }
   }
   return tokens;
+}
+
+function openParens(s) {
+  let n = 0;
+  for (const ch of s) { if (ch === '(') n++; else if (ch === ')') n--; }
+  return n;
 }
 
 // Lex a single word starting at i (used for redirection targets).
@@ -296,6 +309,10 @@ function emitSegment(seg, ctx, out, counter) {
   while (k < words.length) {
     const v = words[k].value;
     if (!words[k].quoted && KEYWORDS.has(v)) { k++; continue; }
+    // Function definitions: "f() { body; }" and "function f { body; }" run the body
+    // when f is called, so the body is checked like any other command.
+    if (!words[k].quoted && /^[^()]+\(\)$/.test(v)) { k++; continue; }
+    if (!words[k].quoted && v === 'function' && k + 1 < words.length) { k += 2; continue; }
     const assign = /^[A-Za-z_][A-Za-z0-9_]*\+?=/.exec(v);
     if (assign && assign[0].length <= words[k].quoteAt) {
       const eq = v.indexOf('=');

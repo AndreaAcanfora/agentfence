@@ -103,3 +103,18 @@ test('nesting depth is limited', () => {
   for (let i = 0; i < 12; i++) s = `eval ${JSON.stringify(s)}`;
   assert.throws(() => parse(s), ParseError);
 });
+
+test('subshells, case branches and function bodies are parsed as commands', () => {
+  has('(rm -rf ~)', ['rm', '-rf', '~']);
+  has('case x in x) rm -rf ~;; esac', ['rm', '-rf', '~']);
+  has('case "$1" in\n  (a|b) ls ;;\n  *) git push --force ;;\nesac', ['git', 'push', '--force']);
+  has('f() { rm -rf ~; }; f', ['rm', '-rf', '~']);
+  has('f() (rm -rf ~)', ['rm', '-rf', '~']);
+  has('function f { rm -rf ~; }; f', ['rm', '-rf', '~']);
+  has('function f() {\n  rm -rf ~\n}', ['rm', '-rf', '~']);
+});
+
+test('array assignments are one word, and their substitutions are checked', () => {
+  assert.deepEqual(argvs('arr=(a "b c") rm x'), [['rm', 'x']]);
+  has('arr=($(rm -rf ~))', ['rm', '-rf', '~']);
+});
