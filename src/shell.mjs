@@ -380,6 +380,32 @@ function skipOpts(argv, start, argOpts) {
   return i;
 }
 
+// For "bash [options] -c script": -c is a flag, and the script is the first
+// argument after all options, so "bash -o pipefail -c X", "bash -c -- X" and
+// "bash +e -c X" all run X. Returns the script, null if -c has no script, or
+// undefined if this is not a -c invocation.
+const SHELL_LONG_ARG_OPTS = new Set(['--rcfile', '--init-file']);
+function shellCommandString(argv, start) {
+  let hasC = false;
+  let i = start;
+  for (; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--' || a === '-') { i++; break; }
+    if (a.startsWith('--command=')) return a.slice('--command='.length);
+    if (a === '--command') { hasC = true; continue; }
+    if (a.startsWith('--')) { if (SHELL_LONG_ARG_OPTS.has(a)) i++; continue; }
+    if (/^[-+][A-Za-z]+$/.test(a)) {
+      if (a[0] === '-' && a.includes('c')) hasC = true;
+      // -o option / -O shopt (and their + forms) take the next argument.
+      for (const f of a.slice(1)) if (f === 'o' || f === 'O') i++;
+      continue;
+    }
+    break;
+  }
+  if (!hasC) return undefined;
+  return i < argv.length ? argv[i] : null;
+}
+
 function child(cmd, argv, wrapper, extra = {}) {
   return { argv, redirects: extra.redirects ?? [], env: cmd.env, pipeline: cmd.pipeline, stage: cmd.stage, depth: cmd.depth + 1, via: [...cmd.via, wrapper] };
 }
@@ -472,14 +498,10 @@ function unwrap(cmd, ctx, out, counter) {
   if (SHELLS.has(name)) {
     let i = 1;
     if (name === 'busybox') { if (!SHELLS.has(argv[1] ?? '')) return push(argv.slice(1), 'busybox'); i = 2; }
-    for (; i < argv.length; i++) {
-      const a = argv[i];
-      if (a === '-c' || (/^-[a-zA-Z]+$/.test(a) && a.includes('c') && !a.startsWith('--'))) {
-        if (i + 1 < argv.length) nestedScript(argv[i + 1], `${name} -c`);
-        return;
-      }
-      if (a === '--command') { if (i + 1 < argv.length) nestedScript(argv[i + 1], `${name} -c`); return; }
-      if (!a.startsWith('-')) break;
+    const script = shellCommandString(argv, i);
+    if (script !== undefined) {
+      if (script !== null) nestedScript(script, `${name} -c`);
+      return;
     }
     // Heredoc fed to a shell: the body is a script.
     for (const r of cmd.redirects) {

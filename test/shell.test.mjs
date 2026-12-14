@@ -118,3 +118,13 @@ test('array assignments are one word, and their substitutions are checked', () =
   assert.deepEqual(argvs('arr=(a "b c") rm x'), [['rm', 'x']]);
   has('arr=($(rm -rf ~))', ['rm', '-rf', '~']);
 });
+
+test('shell -c finds the script after every option', () => {
+  has("bash -o pipefail -c 'rm -rf ~'", ['rm', '-rf', '~']);
+  has("bash -O extglob -euo pipefail -c 'rm -rf ~'", ['rm', '-rf', '~']);
+  has("bash -c -- 'rm -rf ~'", ['rm', '-rf', '~']);
+  has("bash +e -c 'rm -rf ~'", ['rm', '-rf', '~']);
+  has("bash --rcfile /dev/null -c 'rm -rf ~'", ['rm', '-rf', '~']);
+  has("fish --command='rm -rf ~'", ['rm', '-rf', '~']);
+  assert.deepEqual(argvs('bash -x script.sh'), [['bash', '-x', 'script.sh']]);
+});
